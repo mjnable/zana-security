@@ -18,6 +18,9 @@ final readonly class TwoFactorFailed implements SecurityEvent
     /** The stored second factor cannot be opened with the key (2.19.1). */
     public const string UNREADABLE = 'unreadable';
 
+    /** A passkey given as the second factor was refused (2.41, FE-87). */
+    public const string INVALID_PASSKEY = 'invalid_passkey';
+
     public function __construct(
         public string $userId,
         public string $reason = self::INVALID_CODE,

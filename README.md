@@ -214,6 +214,50 @@ $authorizer->can($user, 'events.publish', $event);   // $event implements HasAut
 - **Opt-in:** without the setting or a store, nothing changes.
 - **Your queries:** filtering by organization stays in your repositories.
 
+## New in 2.41: passkeys
+
+Users sign in with the fingerprint, face or screen lock of their phone or
+computer (WebAuthn):
+
+```php
+// config/security.php: 'passkeys' => ['store' => 'database'], then security:install-passkeys and migrate
+$options = $passkeys->registrationOptions($user, $user->email);   // GET, as JSON, for passkeys.js
+$passkeys->register($user, $input->string('passkey'), 'Phone');   // the form passkeys.js posts
+
+$options = $passkeys->authenticationOptions();                     // any passkey of this site
+$result = $login->signInWithPasskey($input->string('passkey'), $context->clientIp());
+```
+
+```php
+<form method="post" action="/login/passkey" data-passkey="sign-in" data-passkey-options="/login/passkey/options">
+    <?= $this->csrf_field() ?>
+    <input name="email" autocomplete="username webauthn">   <!-- the passkeys in the autofill too -->
+    <button>Sign in with a passkey</button>
+</form>
+<?= \Zana\Security\Passkey\Passkeys::script($csp_nonce) ?>
+```
+
+- **Settings:** `security.passkeys.store` (`database`, table
+  `security.passkeys.table`, or register a `PasskeyStoreInterface`),
+  `.rp_id` and `.origins` (from `app.url` by default), `.rp_name`,
+  `.timeout` (300 seconds) and `.second_factor` (a user with a passkey gives
+  it after the password).
+- **Checked:** a signed challenge, for one step, for `timeout` seconds, used
+  once; the origin, exactly; not framed; the relying party; the user's
+  presence and verification; the signature; a counter that goes up (or
+  stays at 0, for synced passkeys). Keys: ES256, EdDSA (with sodium) and
+  RS256 of 2048 bits or more. Every refusal is a `PasskeyException` with a
+  `$reason`.
+- **No dependency:** Zana reads only the part of CBOR and COSE that WebAuthn
+  uses, and refuses the rest. Attestation is neither asked for nor trusted.
+- **The script** binds to `data-passkey` forms, with no inline code, so it
+  runs under a strict Content-Security-Policy.
+- **Check:** `security.passkeys` refuses an origin that is not HTTPS
+  (except `localhost`), outside the relying party, or a relying party that is
+  an IP address.
+- **Events:** `PasskeyRegistered`, `PasskeyRemoved`; a refused sign-in is a
+  `SignInFailed` with the reason `invalid_passkey`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

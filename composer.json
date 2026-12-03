@@ -13,6 +13,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.5",
+        "ext-openssl": "*",
         "mj-zana/core": "^2.21",
         "mj-zana/http": "^2.2",
         "psr/event-dispatcher": "^1.0",
@@ -32,7 +33,8 @@
         "mj-zana/session": "For session login: SessionLogin and SessionAuthenticationMiddleware",
         "mj-zana/database": "For role assignments in a table: DatabaseRoleAssignmentStore (2.17)",
         "mj-zana/console": "For security:exposure, which writes the reviewed list of who may reach each route (2.23)",
-        "mj-zana/cache": "Caches whose add() and increment() are atomic, so rate limits and single-use tokens hold under concurrent requests (2.26)"
+        "mj-zana/cache": "Caches whose add() and increment() are atomic, so rate limits and single-use tokens hold under concurrent requests (2.26)",
+        "ext-sodium": "For second factors (TwoFactor), and for EdDSA passkeys (2.41)"
     },
     "conflict": {
         "mj-zana/routing": "<2.21"

@@ -14,6 +14,7 @@ use Zana\Core\Inspection\Severity;
 use Zana\Routing\Router;
 use Zana\Security\Attribute\RateLimit;
 use Zana\Security\Internal\HandlerReflection;
+use Zana\Security\Passkey\PasskeyStoreInterface;
 use Zana\Security\Session\SessionLogin;
 
 /**
@@ -21,7 +22,7 @@ use Zana\Security\Session\SessionLogin;
  * cannot add or count atomically, and something relies on it, so requests
  * at the same instant can all pass where one should: a rate limit
  * (#[RateLimit], sign-in attempts), a single-use CSRF token, the spam rules'
- * repeat detection. Every Zana store can; a cache from elsewhere may not.
+ * repeat detection, a passkey challenge (2.41). Every Zana store can; a cache from elsewhere may not.
  */
 final readonly class AtomicCacheCheck implements ApplicationCheck
 {
@@ -54,6 +55,9 @@ final readonly class AtomicCacheCheck implements ApplicationCheck
         }
         if ($config->bool('security.csrf.single_use', false)) {
             $uses[] = 'single-use CSRF tokens';
+        }
+        if ($container->has(PasskeyStoreInterface::class) || $config->has('security.passkeys.store')) {
+            $uses[] = 'single-use passkey challenges';   // 2.41, FE-87
         }
         foreach ($config->array('security.spam.forms', []) as $form) {
             if (is_array($form) && isset($form['duplicate_minutes'])) {

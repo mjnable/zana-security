@@ -1,0 +1,21 @@
+{
+    "about": "Responses of Microsoft Edge (headless, CDP virtual authenticator: ctap2, internal, resident key, user verification) through resources/passkeys.js, recorded 2026-12-03 for FE-87",
+    "secret": "e2e-secret-e2e-secret-e2e-secret-e2e",
+    "rpId": "localhost",
+    "origin": "http://localhost:8765",
+    "user": "ada",
+    "registration": {
+        "at": 1796285014,
+        "response": "{\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{},\"id\":\"EeY8bKzXrTYij1m1er5rS_KfZEU7QQXSDvuqq8MMZQc\",\"rawId\":\"EeY8bKzXrTYij1m1er5rS_KfZEU7QQXSDvuqq8MMZQc\",\"response\":{\"attestationObject\":\"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAQECAwQFBgcIAQIDBAUGBwgAIBHmPGys1602Io9ZtXq-a0vyn2RFO0EF0g77qqvDDGUHpQECAyYgASFYILtHQzbWhAm_Ucs18rOclkv2azdWWvhjNn7xzjtw7xryIlggyi0r1Ccw8_NejZD5o1DVASCDKmEVLn5HSzKTlqL2vO8\",\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAQECAwQFBgcIAQIDBAUGBwgAIBHmPGys1602Io9ZtXq-a0vyn2RFO0EF0g77qqvDDGUHpQECAyYgASFYILtHQzbWhAm_Ucs18rOclkv2azdWWvhjNn7xzjtw7xryIlggyi0r1Ccw8_NejZD5o1DVASCDKmEVLn5HSzKTlqL2vO8\",\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiWlhsS2VtUlhTV2xQYVVwM1dWaE9lbUV5VmpWUGJrcHNXakpzZW1SSFZubEphWGRwWVZkR01FbHFiM2hPZW1zeVRXcG5NVTFFUlRCTVEwcHNaVWhCYVU5cVJUTlBWRmw1VDBSVmVrMVVVWE5KYlU1eldWZHNkR041U1RabGVVb3hTV3B2YVdGcVVrTmlWM2cwWTBSS2FrNHpielZQVkZwdlVtMHdNV0ZIYjNSaFJVWXdZMnBrY21OVE1VTmFWbFoxVGtWR2JWaDZTVEZTZW14dldYbEpjMGx0WjJsUGFVcGFZMjFXTVZkSFJscE9hMlJDVWpGU2VWRlVWWGhoYlRGc1dETm9UMU5HVmxSVFZWSnhUa2MxVkZKcmRGUmxSVVpHV0ROR00xSlhaelJKYVhkcFltbEpOa2xyU1hkalZGWjFaRlJTVG1OSE1WTmFNR1J5V0hwc1NsSnRNVUpOUjJOcFpsZ3dMbWQzYWs4M09FOU5RMjFGVW1GMlpGbExXVU5aUW1aWlpraEVNV0ZhVDNsUFJtbG1jVXBDWjJOeVltYyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODc2NSIsImNyb3NzT3JpZ2luIjpmYWxzZX0\",\"publicKey\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEu0dDNtaECb9RyzXys5yWS_ZrN1Za-GM2fvHOO3DvGvLKLSvUJzDz816NkPmjUNUBIIMqYRUufkdLMpOWova87w\",\"publicKeyAlgorithm\":-7,\"transports\":[\"internal\"]},\"type\":\"public-key\"}"
+    },
+    "signIns": [
+        {
+            "at": 1796285014,
+            "response": "{\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{},\"id\":\"EeY8bKzXrTYij1m1er5rS_KfZEU7QQXSDvuqq8MMZQc\",\"rawId\":\"EeY8bKzXrTYij1m1er5rS_KfZEU7QQXSDvuqq8MMZQc\",\"response\":{\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAg\",\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWlhsS2VtUlhTV2xQYVVwM1dWaE9lbUV5VmpWUGJrNXdXakkwZEdGWE5HbE1RMHB3V1ZoUmFVOXFSVE5QVkZsNVQwUlZkMDFVVVhOSmJWWTBZME5KTmsxVVl6Vk9ha2swVGxSTmVFNURkMmxaTW5ob1lWY3hla2xxY0RkSmJUUnBUMmxLY0dSV2IzUmFNMjkwVFZkYWFXSnVXbFZTTWtwR1VWUmpNbFF3ZUc1SmJqRTVMblZOUlhNeGQwZFNTa0ZNZGpBdFFtOXJTa1ZhUWpkSFZWUldNMUp1WmpkdGJUWmhVMlJVT0hGemRUQSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODc2NSIsImNyb3NzT3JpZ2luIjpmYWxzZX0\",\"signature\":\"MEUCIE_DmphFUklcXQreP9GbmBkDLRneQeDLshS6AB9tTgkOAiEAlXQnlon8BL_S4_-yr74-Ko0UXExxpycKavLtOU_5BEw\",\"userHandle\":\"YreuXaY6GAGTrA51jme_xNHUSIDj4nSFKSxAE_qwEh8\"},\"type\":\"public-key\"}"
+        },
+        {
+            "at": 1796285014,
+            "response": "{\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{},\"id\":\"EeY8bKzXrTYij1m1er5rS_KfZEU7QQXSDvuqq8MMZQc\",\"rawId\":\"EeY8bKzXrTYij1m1er5rS_KfZEU7QQXSDvuqq8MMZQc\",\"response\":{\"authenticatorData\":\"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAw\",\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiWlhsS2VtUlhTV2xQYVVwM1dWaE9lbUV5VmpWUGJrNXdXakkwZEdGWE5HbE1RMHB3V1ZoUmFVOXFSVE5QVkZsNVQwUlZkMDFVVVhOSmJWWTBZME5KTmsxVVl6Vk9ha2swVGxSTmVFNURkMmxaTW5ob1lWY3hla2xxY0RkSmJUUnBUMmxLY2xOWGRIaFdSM2hEV25wR1YxZHRkREJhUjNCTVUwZGtSRlpHVm01SmJqRTVMa04zVjIwMmNXZzBOV1E1U0dGVmNXdGliMmh4UVV4QlJVZERTSEJEV0dodU9IbFhWSE5QY21GdmJrVSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODc2NSIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vcGVybWFuZW50bHktcmVtb3ZlZC5pbnZhbGlkL3lhYlBleCJ9\",\"signature\":\"MEQCICw_bUhSoh4vt86ocBgl1ezGoCQq9jtH8Rv3nAcKgVtKAiBU-mSMxQY67h6ufxxilGlI4PFD754HgLxXtabBlWGB7g\",\"userHandle\":\"YreuXaY6GAGTrA51jme_xNHUSIDj4nSFKSxAE_qwEh8\"},\"type\":\"public-key\"}"
+        }
+    ]
+}

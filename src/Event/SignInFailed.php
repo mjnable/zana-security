@@ -15,6 +15,9 @@ final readonly class SignInFailed implements SecurityEvent
 
     public const string THROTTLED = 'throttled';
 
+    /** A passkey sign-in was refused (2.41, FE-87); $login is empty, as no login was typed. */
+    public const string INVALID_PASSKEY = 'invalid_passkey';
+
     public function __construct(
         public string $login,
         public string $reason = self::INVALID_CREDENTIALS,

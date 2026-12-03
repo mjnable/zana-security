@@ -9,12 +9,17 @@ use Zana\Http\Exception\TooManyRequestsHttpException;
 use Zana\Security\Event\SignedOut;
 use Zana\Security\Event\SignInFailed;
 use Zana\Security\Event\SignInSucceeded;
+use Zana\Security\Event\TwoFactorFailed;
 use Zana\Security\InvalidTokenException;
+use Zana\Security\Passkey\PasskeyException;
+use Zana\Security\Passkey\Passkeys;
+use Zana\Security\Passkey\PasskeyStoreInterface;
 use Zana\Security\PasswordHasher;
 use Zana\Security\PasswordUpgraderInterface;
 use Zana\Security\PasswordUserProviderInterface;
 use Zana\Security\RateLimit\RateLimiter;
 use Zana\Security\SecurityContext;
+use Zana\Security\SecurityException;
 use Zana\Security\TokenSigner;
 use Zana\Security\TwoFactor\TwoFactor;
 use Zana\Security\UserInterface;
@@ -56,6 +61,11 @@ use Zana\Session\SessionInterface;
  *   implements PasswordUpgraderInterface.
  * - With an event dispatcher, it dispatches SignInSucceeded, SignInFailed
  *   (wrong credentials or throttled) and SignedOut (2.15).
+ * - Passkeys (2.41, FE-87): signInWithPasskey() signs in with a passkey
+ *   alone, which verified the user itself; with
+ *   security.passkeys.second_factor, a user who has a passkey gives it
+ *   after the password (LoginResult::$secondFactors, then
+ *   completeSecondFactorWithPasskey()).
  */
 final class SessionLogin
 {
@@ -89,6 +99,8 @@ final class SessionLogin
         private readonly ?TokenSigner $knownDevices = null,
         private readonly int $knownDeviceLifetime = self::KNOWN_DEVICE_LIFETIME,
         private readonly ?KnownDevice $device = null,
+        private readonly ?Passkeys $passkeys = null,
+        private readonly bool $passkeySecondFactor = false,
     ) {
     }
 
@@ -159,18 +171,118 @@ final class SessionLogin
             $this->users->upgradePassword($user, $this->hasher->hash($password));
         }
 
-        if ($this->twoFactor !== null && $this->twoFactor->enabled($user)) {
-            if ($this->twoFactor->rememberedDevice($user, $deviceToken)) {
+        $factors = $this->secondFactorsOf($user);
+        if ($factors !== []) {
+            if (in_array(LoginResult::TOTP, $factors, true) && $this->twoFactor?->rememberedDevice($user, $deviceToken) === true) {
                 return $this->signIn($user, $clientIp, 'session+remembered_device');
             }
             $this->session->regenerate();
             $this->session->set(self::PENDING_KEY, $user->identifier());
             $this->session->set(self::PENDING_AT_KEY, $this->now());
 
-            return new LoginResult(LoginResult::SECOND_FACTOR_REQUIRED, null);
+            return new LoginResult(LoginResult::SECOND_FACTOR_REQUIRED, null, secondFactors: $factors);
         }
 
         return $this->signIn($user, $clientIp, 'session');
+    }
+
+    /**
+     * Sign in with a passkey (2.41, FE-87): the answer to Passkeys::authenticationOptions(), the "passkey" field
+     * passkeys.js posts. The authenticator verified the user, so no second factor is asked.
+     *
+     * - A refused passkey counts against the client address, as a wrong password does (security.login.max_attempts
+     *   per security.login.window), and dispatches SignInFailed with the reason "invalid_passkey".
+     *
+     * @param array<mixed>|string $response
+     *
+     * @throws TooManyRequestsHttpException After too many failed attempts from this address
+     */
+    public function signInWithPasskey(array|string $response, string $clientIp = ''): LoginResult
+    {
+        $passkeys = $this->passkeys ?? throw new SecurityException('Passkeys are not set up: set security.passkeys.store, or register a ' . PasskeyStoreInterface::class . '.');
+        $this->session->remove(self::PENDING_KEY);
+        $addressKey = $clientIp === '' ? null : 'login-ip:' . $clientIp;
+        $limit = $addressKey === null ? null : $this->limiter?->peek($addressKey, $this->maxAttempts, $this->window);
+        if ($limit !== null && !$limit->allowed) {
+            $this->events?->dispatch(new SignInFailed('', SignInFailed::THROTTLED, $clientIp));
+            throw new TooManyRequestsHttpException($limit->resetAfter, 'Too many sign-in attempts. Please wait and try again.');
+        }
+
+        try {
+            $user = $passkeys->authenticate($response);
+        } catch (PasskeyException $e) {
+            if ($addressKey !== null) {
+                $this->limiter?->attempt($addressKey, $this->maxAttempts, $this->window);
+            }
+            $this->events?->dispatch(new SignInFailed('', SignInFailed::INVALID_PASSKEY, $clientIp));
+
+            return new LoginResult(LoginResult::FAILED, failure: $e->reason);
+        }
+
+        return $this->signIn($user, $clientIp, 'session+passkey');
+    }
+
+    /**
+     * The options of the passkey second factor (2.41): only the pending user's passkeys. Null when no password was
+     * accepted in this session, or the user has no passkey.
+     *
+     * @return array<string, mixed>|null
+     * @phpstan-impure
+     */
+    public function secondFactorPasskeyOptions(): ?array
+    {
+        $user = $this->pendingUser();
+        if ($user === null || !in_array(LoginResult::PASSKEY, $this->secondFactorsOf($user), true)) {
+            return null;
+        }
+
+        return $this->passkeys?->authenticationOptions($user);
+    }
+
+    /**
+     * The second step with a passkey (2.41), after the password: the answer to secondFactorPasskeyOptions().
+     *
+     * @param array<mixed>|string $response
+     */
+    public function completeSecondFactorWithPasskey(array|string $response, string $clientIp = ''): LoginResult
+    {
+        $user = $this->pendingUser();
+        if ($user === null || $this->passkeys === null || !in_array(LoginResult::PASSKEY, $this->secondFactorsOf($user), true)) {
+            return new LoginResult(LoginResult::FAILED);
+        }
+        try {
+            $signed = $this->passkeys->authenticate($response);
+        } catch (PasskeyException $e) {
+            $this->events?->dispatch(new TwoFactorFailed($user->identifier(), TwoFactorFailed::INVALID_PASSKEY, $clientIp));
+
+            return new LoginResult(LoginResult::FAILED, failure: $e->reason);
+        }
+        if ($signed->identifier() !== $user->identifier()) {
+            $this->events?->dispatch(new TwoFactorFailed($user->identifier(), TwoFactorFailed::INVALID_PASSKEY, $clientIp));
+
+            return new LoginResult(LoginResult::FAILED, failure: PasskeyException::UNKNOWN_CREDENTIAL);
+        }
+
+        return $this->signIn($user, $clientIp, 'session+passkey_second_factor');
+    }
+
+    /**
+     * What the user may give after the password: a TOTP code when they enrolled one, a passkey when they have one and
+     * security.passkeys.second_factor is on.
+     *
+     * @return list<string>
+     */
+    private function secondFactorsOf(UserInterface $user): array
+    {
+        $factors = [];
+        if ($this->twoFactor !== null && $this->twoFactor->enabled($user)) {
+            $factors[] = LoginResult::TOTP;
+        }
+        if ($this->passkeySecondFactor && $this->passkeys !== null && $this->passkeys->hasPasskeys($user)) {
+            $factors[] = LoginResult::PASSKEY;
+        }
+
+        return $factors;
     }
 
     /**

@@ -19,15 +19,27 @@ final readonly class LoginResult
 
     public const string FAILED = 'failed';
 
+    /** A second factor: a code from the authenticator app, or a recovery code. */
+    public const string TOTP = 'totp';
+
+    /** A second factor (2.41): one of the user's passkeys. */
+    public const string PASSKEY = 'passkey';
+
     /**
      * @param string|null $knownDevice After a sign-in (2.28), a token for a "known device" cookie: sent back to
      *        SessionLogin::start(), it lets this browser sign in to this login while others are locked out of it
+     * @param list<string> $secondFactors When a second factor is required (2.41), what the user may give:
+     *        self::TOTP (a code from the app or a recovery code), self::PASSKEY, or both
+     * @param string|null $failure Why a passkey was refused (2.41): a PasskeyException reason, for the logs only;
+     *        show the user a general message
      */
     public function __construct(
         public string $status,
         public ?UserInterface $user = null,
         #[\SensitiveParameter] public ?string $deviceToken = null,
         #[\SensitiveParameter] public ?string $knownDevice = null,
+        public array $secondFactors = [],
+        public ?string $failure = null,
     ) {
     }
 

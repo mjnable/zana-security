@@ -3,6 +3,44 @@
 All Zana packages share one version number and are released together. A release that did
 not change this package is not listed.
 
+## 2.41.0 — unreleased
+
+### Added
+
+- Passkeys (FE-87): signing in with the fingerprint, face or screen lock of a phone or computer (WebAuthn).
+  - `Passkeys`: `registrationOptions()` and `register()`, `authenticationOptions()` and `authenticate()`,
+    `credentials()`, `rename()`, `remove()`. Scoped; built when there is a store.
+  - `SessionLogin::signInWithPasskey()`. With `security.passkeys.second_factor`, a user who has a passkey gives it
+    after the password: `LoginResult::$secondFactors`, `secondFactorPasskeyOptions()` and
+    `completeSecondFactorWithPasskey()`. A refused passkey counts against the client address and dispatches
+    `SignInFailed` (`invalid_passkey`); `LoginResult::$failure` says why.
+  - `PasskeyStoreInterface`; `DatabasePasskeyStore` with `security.passkeys.store` `database`, its table from
+    `PasskeysMigration`, which `security:install-passkeys` writes a migration for.
+  - `resources/passkeys.js`, printed by `Passkeys::script($nonce)`: it binds to `data-passkey` forms with no inline
+    code, and offers the passkeys in the autofill of a field whose `autocomplete` has `webauthn`.
+  - Settings: `security.passkeys.rp_id` and `.origins` (from `app.url` by default), `.rp_name`, `.timeout`, `.table`.
+  - The `security.passkeys` check refuses an origin that is not HTTPS (except `localhost`), outside the relying
+    party, and a relying party that is an IP address. `security.atomic_cache` counts the passkey challenges.
+  - Events: `PasskeyRegistered`, `PasskeyRemoved`; `SignInFailed::INVALID_PASSKEY`, `TwoFactorFailed::INVALID_PASSKEY`.
+
+### Security
+
+- What is checked: a challenge signed with `security.secret`, for one step, for `timeout` seconds, used once (in the
+  cache, atomically on a mj-zana/cache store); the origin, exactly as the browser serialises it; not framed; the
+  relying party; the user's presence and verification; the signature; a counter that goes up or stays at 0, recorded
+  with a compare-and-set; as a second factor, the pending user's own passkey.
+- The browser's answers are read by Zana, with no new dependency: a strict subset of CBOR (no tags, floats or
+  indefinite lengths; sizes checked before reading; depth 8; no repeated keys; text in UTF-8), COSE keys for ES256 on
+  P-256, EdDSA on Ed25519 and RS256 of 2048 to 8192 bits, and authenticator data read to its last byte. Attestation is
+  neither asked for nor trusted.
+- Tested with a software authenticator for each algorithm and attacks on every check, with the answers of Microsoft
+  Edge (virtual authenticator, through passkeys.js under a strict CSP), and with 600,000 random inputs and every bit
+  of Edge's answers flipped.
+
+### Changed
+
+- Requires PHP's OpenSSL extension (`ext-openssl`), which Composer itself needs.
+
 ## 2.36.0 — 2026-11-21
 
 ### Security

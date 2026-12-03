@@ -32,6 +32,11 @@ use Zana\Security\Middleware\AuthenticationMiddleware;
 use Zana\Security\Middleware\AuthorizationMiddleware;
 use Zana\Security\Middleware\CsrfMiddleware;
 use Zana\Security\Middleware\RateLimitMiddleware;
+use Zana\Security\Console\InstallPasskeysCommand;
+use Zana\Security\Inspection\PasskeysCheck;
+use Zana\Security\Passkey\DatabasePasskeyStore;
+use Zana\Security\Passkey\Passkeys;
+use Zana\Security\Passkey\PasskeyStoreInterface;
 use Zana\Security\RateLimit\RateLimiter;
 use Zana\Security\Session\KnownDevice;
 use Zana\Security\Session\KnownDeviceMiddleware;
@@ -71,6 +76,12 @@ use Zana\Session\SessionInterface;
  * mj-zana/console, writes security/exposure.json, who may reach each route;
  * the security.exposure check reports a route that is new or whose access
  * changed since.
+ *
+ * Passkeys (2.41, FE-87): Passkeys (scoped), on the application's
+ * PasskeyStoreInterface or, with security.passkeys.store "database",
+ * DatabasePasskeyStore (table security.passkeys.table); security.passkeys.rp_id,
+ * .origins (both from app.url by default), .rp_name, .timeout and
+ * .second_factor; security:install-passkeys and the security.passkeys check.
  *
  * Policies are resolved from the container when registered there, otherwise
  * created without arguments. AuthenticationMiddleware needs the application's
@@ -274,6 +285,12 @@ final class SecurityServiceProvider extends ServiceProvider
             })->uses(ConfigurationInterface::class, CacheInterface::class, RateLimiter::class)
             ->singleton(TwoFactorCheck::class)
             ->tag(ApplicationCheck::TAG, TwoFactorCheck::class)
+            // 2.41, FE-87: passkeys, when there is a store. Scoped, as the store and the user provider may be.
+            ->scoped(Passkeys::class, static fn (ServiceResolverInterface $r): Passkeys => self::passkeys($r)
+                ?? throw new SecurityException('Passkeys need a store: set security.passkeys.store to "database" (with mj-zana/database), or register a ' . PasskeyStoreInterface::class . '.'))
+            ->uses(PasskeyStoreInterface::class, ConnectionInterface::class, ConfigurationInterface::class, UserProviderInterface::class, PasswordUserProviderInterface::class, TokenSigner::class, CacheInterface::class, EventDispatcherInterface::class)
+            ->singleton(PasskeysCheck::class)
+            ->tag(ApplicationCheck::TAG, PasskeysCheck::class)
             // 2.21, FE-68: who may reach each route. It reads the router only when mj-zana/routing is installed.
             ->singleton(RouteAccessCheck::class)
             ->tag(ApplicationCheck::TAG, RouteAccessCheck::class)
@@ -283,6 +300,7 @@ final class SecurityServiceProvider extends ServiceProvider
 
         if (class_exists(ConsoleKernel::class)) {
             $services->singleton(ExposureCommand::class)->tag(ConsoleKernel::TAG, ExposureCommand::class);
+            $services->singleton(InstallPasskeysCommand::class)->tag(ConsoleKernel::TAG, InstallPasskeysCommand::class);
         }
 
         if (interface_exists(SessionInterface::class)) {
@@ -317,8 +335,11 @@ final class SecurityServiceProvider extends ServiceProvider
                         knownDevices: $signer,
                         knownDeviceLifetime: $config->int('security.login.known_device_days', 90) * 86_400,
                         device: $r->get(KnownDevice::class),
+                        // 2.41, FE-87: passkeys, when there is a store.
+                        passkeys: self::passkeys($r),
+                        passkeySecondFactor: $config->bool('security.passkeys.second_factor', false),
                     );
-                })->uses(ConfigurationInterface::class, PasswordUserProviderInterface::class, PasswordHasher::class, SessionInterface::class, SecurityContext::class, RateLimiter::class, EventDispatcherInterface::class, TwoFactor::class, TokenSigner::class, KnownDevice::class)
+                })->uses(ConfigurationInterface::class, PasswordUserProviderInterface::class, PasswordHasher::class, SessionInterface::class, SecurityContext::class, RateLimiter::class, EventDispatcherInterface::class, TwoFactor::class, TokenSigner::class, KnownDevice::class, PasskeyStoreInterface::class, ConnectionInterface::class, UserProviderInterface::class, CacheInterface::class)
                 // 2.31: the "known device" cookie, read and set around the sign-in routes.
                 ->scoped(KnownDevice::class)
                 ->scoped(KnownDeviceMiddleware::class, static function (ServiceResolverInterface $r): KnownDeviceMiddleware {
@@ -384,6 +405,80 @@ final class SecurityServiceProvider extends ServiceProvider
         assert($connection instanceof ConnectionInterface);
 
         return new DatabaseRoleAssignmentStore($connection, $config->string('security.role_assignments_table', DatabaseRoleAssignmentStore::TABLE));
+    }
+
+    /**
+     * The application's PasskeyStoreInterface, else the database store when security.passkeys.store is "database",
+     * else none (2.41).
+     */
+    public static function passkeyStore(ServiceResolverInterface $resolver): ?PasskeyStoreInterface
+    {
+        if ($resolver->has(PasskeyStoreInterface::class)) {
+            $store = $resolver->get(PasskeyStoreInterface::class);
+            assert($store instanceof PasskeyStoreInterface);
+
+            return $store;
+        }
+        $config = $resolver->get(ConfigurationInterface::class);
+        assert($config instanceof ConfigurationInterface);
+        if (!$config->has('security.passkeys.store')) {
+            return null;
+        }
+        if ($config->string('security.passkeys.store') !== 'database' || !interface_exists(ConnectionInterface::class)) {
+            throw new SecurityException('security.passkeys.store must be "database" (with mj-zana/database); or register a ' . PasskeyStoreInterface::class . '.');
+        }
+        $connection = $resolver->get(ConnectionInterface::class);
+        assert($connection instanceof ConnectionInterface);
+
+        return new DatabasePasskeyStore($connection, $config->string('security.passkeys.table', DatabasePasskeyStore::TABLE));
+    }
+
+    /**
+     * Passkeys on the store, when there is one (2.41). The relying party and the origin come from app.url unless
+     * security.passkeys.rp_id and security.passkeys.origins say otherwise.
+     */
+    private static function passkeys(ServiceResolverInterface $resolver): ?Passkeys
+    {
+        $store = self::passkeyStore($resolver);
+        if ($store === null) {
+            return null;
+        }
+        $config = $resolver->get(ConfigurationInterface::class);
+        $users = $resolver->has(UserProviderInterface::class) ? $resolver->get(UserProviderInterface::class) : $resolver->get(PasswordUserProviderInterface::class);
+        $signer = $resolver->get(TokenSigner::class);
+        assert($config instanceof ConfigurationInterface && $users instanceof UserProviderInterface && $signer instanceof TokenSigner);
+        [$rpId, $origins] = self::relyingParty($config);
+
+        return new Passkeys(
+            $store,
+            $users,
+            $signer,
+            self::cache($resolver, 'Passkeys'),
+            $rpId,
+            $config->string('security.passkeys.rp_name', $config->string('app.name', 'Zana')),
+            $origins,
+            self::events($resolver),
+            $config->int('security.passkeys.timeout', 300),
+        );
+    }
+
+    /**
+     * The relying party id and the origins: security.passkeys.rp_id and .origins, or app.url's host and origin.
+     *
+     * @return array{string, list<string>}
+     */
+    public static function relyingParty(ConfigurationInterface $config): array
+    {
+        $url = $config->has('app.url') ? $config->string('app.url') : '';
+        $parts = parse_url($url);
+        $host = is_array($parts) ? strtolower((string) ($parts['host'] ?? '')) : '';
+        $origin = $host === '' ? '' : strtolower((string) ($parts['scheme'] ?? 'https')) . '://' . $host . (isset($parts['port']) ? ':' . $parts['port'] : '');
+
+        $origins = $config->has('security.passkeys.origins')
+            ? array_values(array_map(strval(...), array_filter($config->array('security.passkeys.origins'), is_string(...))))
+            : ($origin === '' ? [] : [$origin]);
+
+        return [$config->has('security.passkeys.rp_id') ? strtolower($config->string('security.passkeys.rp_id')) : $host, $origins];
     }
 
     /**
